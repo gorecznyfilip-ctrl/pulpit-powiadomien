@@ -502,13 +502,13 @@ function render(){
   if(cele.some(c=>c[0]===sv))sc.value=sv;
   zapisz();
 }
-function zapisz(){if(document.body.classList.contains('czysto'))return;try{localStorage.setItem('pulpit-stan',JSON.stringify({S,ui:{rola:ui.rola,ekran:ui.ekran==='szczegoly'?'wyjazdy':ui.ekran,data:ui.data,w19:ui.w19}}))}catch(e){}}
+function zapisz(){if(document.body.classList.contains('czysto'))return;try{sessionStorage.setItem('pulpit-stan',JSON.stringify({S,ui:{rola:ui.rola,ekran:ui.ekran==='szczegoly'?'wyjazdy':ui.ekran,data:ui.data,w19:ui.w19}}))}catch(e){}}
 let cofnij=[];
 function akcja(fn){const kopia=JSON.stringify(S);S.teraz=dodajMin(S.teraz,1);const r=fn();if(r===false){S=JSON.parse(kopia);return false}cofnij.push(kopia);if(cofnij.length>40)cofnij.shift();return true}
 function idz(e){if(ui.ekran==='wyjazdy'&&e!=='wyjazdy')for(const a of Object.values(S.auta))a.nowe=false;
   if(ui.ekran==='przyjecia'&&e!=='przyjecia')for(const p of Object.values(S.przyj))p.nowe=false;
   ui.ekran=e;ui.fs=false;render();window.scrollTo(0,0)}
-function ustawRole(r){ui.rola=r;ui.ekran=ZAK[r][0];try{localStorage.setItem('pulpit-rola',r)}catch(e){}render()}
+function ustawRole(r){ui.rola=r;ui.ekran=ZAK[r][0];render()}
 
 // ---------- okno dialogowe ----------
 function okno(html,ok){$('modb').innerHTML=html+`<div class="err" id="merr"></div><div class="act"><button class="btn" id="mno">Anuluj</button><button class="btn p" id="mok">Zatwierdź</button></div>`;
@@ -547,7 +547,7 @@ document.addEventListener('click',ev=>{const t=ev.target.closest('button,tr.kl')
   if(t.id==='ep_zap'){const id=$('ep_p').value,nd=fromPL($('ep_d').value),f=$('ep_f').value.trim();if(!nd||!f)return okno('<h2>Uzupełnij dane</h2><p>Podaj datę w formacie dd.mm.rrrr i numer faktury.</p>',()=>false);
     akcja(()=>{const p=S.przyj[id];let n=0;if(nd!==p.data){log('przyj',id,'przyjazd '+p.data,'przyjazd '+nd,'Użytkownik: '+USR[ui.rola],true);p.data=nd;n++}if(f!==p.fak){log('przyj',id,'faktura '+p.fak,'faktura '+f,'Użytkownik: '+USR[ui.rola],true);p.fak=f;n++}if(!n)return false;p.zmiana=S.teraz;p.nowe=true});ui.edytP=id;return render()}
   if(t.id==='ep_us'){const p=S.przyj[$('ep_p').value];return okno(`<h2>Usunięcie przyjęcia</h2><p>Usunąć przyjęcie <b>${esc(p.nr)}</b>?</p>`,()=>{log('przyj',p.id,p.stan,'anulowane','Użytkownik: '+USR[ui.rola],true);p.stan='anulowane';p.zmiana=S.teraz;ui.edytP=null})}
-  if(t.id==='wyl'){ui.rola=null;try{localStorage.removeItem('pulpit-rola')}catch(e){}return render()}
+  if(t.id==='wyl'){ui.rola=null;return render()}
   if(t.id==='dund'){if(!cofnij.length)return;S=JSON.parse(cofnij.pop());return render()}
   if(t.id==='dt_scen'||t.id==='dt_sym'){const sym=t.id==='dt_sym';$('dsym').hidden=!sym;$('dscen').hidden=sym;$('dt_sym').classList.toggle('on',sym);$('dt_scen').classList.toggle('on',!sym);return}
   if(t.id==='s_zl'){let sp='';akcja(()=>{const nr=Math.max(...Object.keys(S.zgl).map(x=>+(x.match(/^SP\/26\/(\d+)$/)||[0,0])[1]))+1;sp='SP/26/'+nr;const pr=$('s_p').value;
@@ -623,14 +623,15 @@ const PRE={'rys-4-7':{r:'koordynator',k:2,e:'wyjazdy',f:()=>{ui.auto='K1-1'}},
 function start(){const h=location.hash.slice(1),qs=new URLSearchParams(location.search);
   const p=PRE[h];
   if(p){doKroku(p.k);ui.rola=p.r;ui.ekran=p.e;ui.data=D;p.f();document.body.classList.add('czysto');for(const o of Object.values(S.auta))if(p.k!==2)o.nowe=false}
-  else{let zap=null;if(!qs.get('krok'))try{zap=JSON.parse(localStorage.getItem('pulpit-stan'))}catch(e){}
+  else{let zap=null;if(!qs.get('krok'))try{zap=JSON.parse(sessionStorage.getItem('pulpit-stan'))}catch(e){}
     if(zap&&zap.S&&zap.S.zgl){S=zap.S;S.ust=S.ust||USTAW();Object.assign(ui,zap.ui);render();return}
-    doKroku(+qs.get('krok')||0);let r=qs.get('rola');if(!r)try{r=localStorage.getItem('pulpit-rola')}catch(e){}
+    doKroku(+qs.get('krok')||0);let r=qs.get('rola');
     if(r&&ZAK[r]){ui.rola=r;ui.ekran=ZAK[r].includes(qs.get('ekran'))?qs.get('ekran'):ZAK[r][0]}
     if(qs.get('czysto'))document.body.classList.add('czysto');if(qs.get('w19'))ui.w19=true;
     if(S.krok){ui.auto=ui.auto||null}}
   render()}
 const dm=$('demo');if(innerWidth<900)dm.open=false;document.body.classList.toggle('dopen',dm.open);dm.addEventListener('toggle',()=>document.body.classList.toggle('dopen',dm.open));
+try{localStorage.removeItem('pulpit-stan');localStorage.removeItem('pulpit-rola')}catch(e){}
 window.addEventListener('hashchange',start);
 start();
 }
