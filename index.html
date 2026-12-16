@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zintegrowany pulpit powiadomień</title>
+<meta name="claude:search" content="Klikalny prototyp przeglądarkowego pulpitu powiadomień dla oddziału logistycznego ze składem celnym. Użytkownik wybiera stanowisko i przegląda wyjazdy aut, przyjęcia, nieprzypisane komunikaty oraz szczegóły zgłoszeń celnych z historią zmian. Granatowy pasek nagłówka, białe tabele, stany zapisane słownie, panel scenariusza demonstracyjnego. Makieta aplikacji, prototyp interfejsu, dashboard operacyjny.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f5f8,#0c1221);--pan:light-dark(#fff,#141c30);--ink:light-dark(#121826,#e6e9f0);--mut:light-dark(#5b6476,#9aa3b5);--line:light-dark(#d5d9e2,#2a3550);--soft:light-dark(#eef0f5,#1b2540);--band:#0b1f4b;--acc:#e0115f;--sel:light-dark(#e6ebf7,#22305a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Arial,"Helvetica Neue","Liberation Sans",sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+h1{font-size:20px;line-height:1.1;margin:0}h2{font-size:15px;margin:0 0 8px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--band);color:#fff;display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:10px max(16px,2vw)}
+.logo{font-weight:700;font-size:16px;white-space:nowrap}.logo small{display:block;font-weight:400;font-size:12px;opacity:.75}
+#szuk{position:relative;flex:1 1 220px;max-width:360px}
+#q{width:100%;border:0;border-radius:4px;padding:9px 12px;font-size:14px;background:#fff;color:#121826}
+#wyn{position:absolute;left:0;right:0;top:100%;margin-top:4px;background:var(--pan);color:var(--ink);border:1px solid var(--line);border-radius:4px;z-index:30;box-shadow:0 6px 18px #0003}
+#wyn button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 12px;cursor:pointer}
+#wyn button:hover,#wyn button:focus{background:var(--sel)}
+.hinfo{margin-left:auto;display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:13px}
+.hinfo select{background:#ffffff1a;border:1px solid #ffffff55;color:#fff;border-radius:4px;padding:6px 8px}
+.hinfo select option{color:#121826}
+#zeg{white-space:nowrap}
+nav{display:flex;align-items:center;gap:4px;background:var(--pan);border-bottom:1px solid var(--line);padding:0 max(16px,2vw);overflow-x:auto}
+#zak{display:flex;gap:4px}#odczyt{margin-left:auto;padding-left:16px;font-size:12.5px;color:var(--mut);white-space:nowrap}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+nav button{border:0;background:none;padding:12px 14px;cursor:pointer;border-bottom:3px solid transparent;white-space:nowrap;color:var(--mut)}
+nav button.on{color:var(--ink);font-weight:700;border-bottom-color:var(--acc)}
+.licz{display:inline-block;min-width:20px;padding:0 6px;margin-left:6px;border-radius:10px;background:var(--acc);color:#fff;font-size:12px;font-weight:700;text-align:center}
+.licz.zero{background:var(--soft);color:var(--mut)}
+#w19{display:none;background:light-dark(#fff4d6,#3b2f0c);border-bottom:1px solid light-dark(#e8c96a,#6d5715);padding:9px max(16px,2vw)}
+#w19.on{display:block}
+main{padding:16px max(16px,2vw) 120px;max-width:1500px}
+</style>
+<div id="app" hidden>
+<header>
+  <div class="logo">Pulpit powiadomień<small>Oddział Gdańsk · skład celny i MCS</small></div>
+  <div id="szuk"><!-- W18 --><input id="q" type="search" placeholder="Szukaj: specyfikacja, faktura, MRN…" title="Specyfikacja, faktura, kontener, MRN lub oznaczenie auta" autocomplete="off"><div id="wyn" hidden></div></div>
+  <div class="hinfo"><span id="zeg"></span>
+    <label><span class="vh">Stanowisko</span><select id="rola"><option value="koordynator">Koordynator magazynu</option><option value="operacyjny">Dział operacyjny</option><option value="agencja">Agencja celna</option><option value="drogowy">Dział drogowy</option><option value="admin">Administrator</option></select></label><button class="lnk" id="wyl" style="color:#fff">Wyloguj</button></div>
+</header>
+<div id="w19"><!-- W19 --></div>
+<nav><div id="zak"></div><span id="odczyt"></span></nav>
+<main id="widok"></main>
+</div>
+
+<style>
+#start{min-height:100%;display:grid;place-items:center;padding:24px 16px;background:var(--band);color:#fff}
+#start .k{width:min(760px,100%)}
+#start h1{font-size:clamp(28px,4vw,40px);margin-bottom:6px}
+#start p{opacity:.8;margin:0 0 22px}
+.role{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:12px}
+.role button{text-align:left;background:#fff;color:#121826;border:0;border-radius:6px;padding:16px 18px;cursor:pointer;min-height:44px}
+.role button:hover,.role button:focus-visible{outline:3px solid var(--acc)}
+.role b{display:block;font-size:16px;margin-bottom:4px}.role span{color:#5b6476;font-size:13px}
+#start .fik{margin-top:18px;font-size:13px;opacity:.7}
+</style>
+<div id="start" hidden><div class="k">
+  <h1>Zintegrowany pulpit powiadomień</h1>
+  <p>Prototyp aplikacji przeglądarkowej. Wybierz stanowisko, aby zalogować się na konto imienne.</p>
+  <div class="role">
+    <button data-r="koordynator"><b>Koordynator magazynu</b><span>Wyjazdy według daty i klienta, rejestracja przyjazdu, potwierdzenie wyjazdu</span></button>
+    <button data-r="operacyjny"><b>Dział operacyjny</b><span>Zakładanie aut i przyjęć, przypisywanie zgłoszeń i komunikatów</span></button>
+    <button data-r="agencja"><b>Agencja celna</b><span>Przyjęcia pod tranzytem, zamknięcie tranzytu, ręczna zmiana stanu</span></button>
+    <button data-r="drogowy"><b>Dział drogowy</b><span>Podgląd ładunków do zakładu produkcyjnego</span></button>
+    <button data-r="admin"><b>Administrator</b><span>Konta użytkowników, skrzynki pocztowe, wzorce rozpoznawania, próg ostrzeżenia</span></button>
+  </div>
+  <div class="fik">Wszystkie dane w prototypie są fikcyjne. Prototyp nie łączy się z pocztą ani z systemami przedsiębiorstwa.</div>
+</div></div>
+
+<style>
+.pan{background:var(--pan);border:1px solid var(--line);border-radius:6px;padding:14px 16px;margin-bottom:14px}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:12px}
+.bar .r{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.dn{display:flex;align-items:center;gap:6px}
+.dn button{width:34px;height:34px}
+table{border-collapse:collapse;width:100%}
+th,td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+th{font-size:12.5px;color:var(--mut);font-weight:700;background:var(--soft);border-bottom-color:var(--line)}
+td.c,th.c{text-align:center}
+tbody tr.kl{cursor:pointer}
+tbody tr.kl:hover td{background:var(--soft)}
+tbody tr.zaz td{background:var(--sel)}
+.btn{border:1px solid var(--line);background:var(--pan);border-radius:4px;padding:7px 12px;cursor:pointer;min-height:34px;white-space:nowrap}
+.btn:hover{border-color:var(--mut)}
+.btn.p{background:var(--band);border-color:var(--band);color:#fff;font-weight:700}
+:root[data-theme=dark] .btn.p{background:#2d4a99}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.lnk{border:0;background:none;color:light-dark(#1d3f99,#9db6ff);text-decoration:underline;cursor:pointer;padding:0}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.st{display:inline-block;border:1px solid var(--mut);border-radius:3px;padding:1px 7px;white-space:nowrap;font-size:13px}
+.st.gotowe{border:2px solid var(--ink);font-weight:700}
+.st.wstrz{border:2px dashed var(--ink);font-weight:700}
+.st.konc{border-style:dotted;color:var(--mut)}
+.gw{color:var(--acc);font-weight:700}
+.mut{color:var(--mut)}.nw{white-space:nowrap}.sm{font-size:12.5px}
+.wyj{border-left:4px solid var(--acc)}
+.wyj ul{margin:0;padding-left:18px}.wyj li{margin:3px 0}
+.uw{font-size:12.5px;color:var(--mut);margin-top:6px}
+.g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(480px,100%),1fr));gap:14px;align-items:start}
+label.f{display:block;margin-bottom:10px}label.f span{display:block;font-size:12.5px;color:var(--mut);margin-bottom:3px}
+label.f input,label.f select,label.f textarea{width:100%;border:1px solid var(--line);border-radius:4px;padding:8px 10px;background:var(--pan)}
+label.f input:disabled{background:var(--soft);color:var(--mut)}
+.f3{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:0 12px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:4px;overflow:hidden;margin-bottom:12px}
+.seg button{border:0;background:var(--pan);padding:8px 16px;cursor:pointer}.seg button.on{background:var(--band);color:#fff;font-weight:700}
+.det{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:10px 18px;margin:12px 0 4px}
+.det .lb{display:block;font-size:12px;color:var(--mut)}
+.os{list-style:none;margin:0;padding:0;position:relative}
+.os li{display:grid;grid-template-columns:118px 18px minmax(0,1fr);gap:0 10px;padding-bottom:12px}
+.os .t{text-align:right;color:var(--mut);font-size:13px}
+.os .k{position:relative}.os .k::before{content:"";position:absolute;left:8px;top:0;bottom:-12px;width:2px;background:var(--line)}
+.os li:last-child .k::before{display:none}
+.os .k::after{content:"";position:absolute;left:3px;top:4px;width:12px;height:12px;border-radius:50%;background:var(--pan);border:2px solid var(--band)}
+:root[data-theme=dark] .os .k::after{border-color:#9db6ff}
+.os li.u .k::after{background:var(--acc);border-color:var(--acc)}
+.big{font-size:24px;font-weight:700}
+.pusto{padding:18px;text-align:center;color:var(--mut)}
+</style>
+
+<style>
+#demo{position:fixed;right:16px;bottom:16px;width:min(380px,calc(100% - 32px));background:var(--pan);border:1px solid var(--line);border-radius:6px;box-shadow:0 8px 28px #0003;z-index:40}
+#demo summary{cursor:pointer;padding:10px 14px;font-weight:700;list-style:none;display:flex;justify-content:space-between}
+#demo summary::-webkit-details-marker{display:none}
+#demo .in{padding:0 14px 14px}
+#demo .kr{font-size:13px;margin:6px 0 10px}#demo .kr b{display:block;font-size:14px}
+#demo .row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+#demo label{display:flex;gap:6px;align-items:center;font-size:13px;margin-top:4px}
+#demo label.f{display:block;margin:6px 0}#demo .f2{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}
+#demo .in{max-height:70vh;overflow:auto}
+#mod{position:fixed;inset:0;background:#0b1f4b88;display:none;place-items:center;padding:16px;z-index:60}
+#mod.on{display:grid}
+#mod .box{background:var(--pan);border-radius:6px;padding:18px 20px;width:min(480px,100%);max-height:90vh;overflow:auto}
+#mod .act{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+#mod .err{color:var(--acc);font-size:13px;min-height:18px}
+body.fs header,body.fs nav,body.fs #demo{display:none}
+body.fs main{max-width:none;padding-top:10px}
+body.fs table{font-size:26px}body.fs th{font-size:18px}body.fs .st{font-size:24px}
+body.fs .fsh{display:flex!important}
+.fsh{display:none;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:22px}
+body.czysto #demo{display:none}
+@media(min-width:1200px){body.dopen:not(.czysto) main{padding-right:calc(min(380px,100% - 32px) + 32px)}}
+body.czysto main{padding-bottom:16px}
+</style>
+<details id="demo" open><summary>Panel demonstracyjny <span id="dkr"></span></summary><div class="in">
+  <div class="seg" style="margin:2px 0 8px"><button id="dt_scen" class="on">Scenariusz</button><button id="dt_sym">Symulacja poczty</button></div>
+  <div id="dscen">
+    <div class="kr" id="dopis"></div>
+    <div class="row"><button class="btn" id="dprev">‹ Poprzedni</button><button class="btn p" id="dnext">Następny krok ›</button><button class="btn" id="dres">Reset</button></div>
+  </div>
+  <div id="dsym" hidden>
+    <b class="sm">Nowe zlecenie odprawy na adresie grupowym (W1)</b>
+    <div class="f2"><label class="f"><span>Procedura</span><select id="s_p"><option value="4071">4071 – do zakładu</option><option value="3171">3171 – wywóz na Ukrainę</option></select></label>
+    <label class="f"><span>Faktura (puste = kolejny numer)</span><input id="s_f"></label></div>
+    <button class="btn" id="s_zl">Odczytaj zlecenie</button>
+    <b class="sm" style="display:block;margin-top:12px">Komunikat w skrzynce komunikatów (W2)</b>
+    <label class="f"><span>Dotyczy</span><select id="s_c"></select></label>
+    <div class="f2"><label class="f"><span>Rodzaj</span><select id="s_r"><option value="zwol">zwolnienie</option><option value="kontr">kontrola</option><option value="upo">UPO</option></select></label>
+    <label style="align-self:end;margin-bottom:12px"><input type="checkbox" id="s_nc"> numer nieczytelny</label></div>
+    <button class="btn" id="s_kom">Odbierz komunikat</button> <button class="btn" id="s_zeg">Zegar +30 min</button>
+    <div class="uw" id="s_info" aria-live="polite"></div>
+  </div>
+  <div class="row" style="margin-top:10px"><button class="btn" id="dund">Cofnij ostatnią zmianę</button></div>
+  <label><input type="checkbox" id="dw19"> Przerwa w napływie powiadomień (W19)</label>
+  <label><button class="lnk" id="dw21">Dodaj wiadomość od nieznanego nadawcy (W21)</button></label>
+  <div class="uw">Dane fikcyjne. Między krokami i po zakończeniu scenariusza można swobodnie klikać na każdym stanowisku. „Poprzedni” odtwarza scenariusz od początku, bez zmian ręcznych.</div>
+</div></details>
+<div id="mod"><div class="box" id="modb"></div></div>
+
+<script>
+{
+const D='2026-12-16', D1='2026-12-15', D2='2026-12-17';
+const DNI=['niedz.','pon.','wt.','śr.','czw.','pt.','sob.'];
+const KL={K1:'Zakład produkcyjny (K1)',UA:'Klient UA',MCS:'Klient MCS'};
+const USR={koordynator:'M. Wiśniewski (koordynator)',operacyjny:'A. Zielińska (dział operacyjny)',agencja:'K. Lewandowska (agencja celna)',drogowy:'P. Kamiński (dział drogowy)',admin:'T. Wójcik (administrator)'};
+const ROLE={koordynator:'Koordynator magazynu',operacyjny:'Dział operacyjny',agencja:'Agencja celna',drogowy:'Dział drogowy',admin:'Administrator'};
+const ZAK={koordynator:['wyjazdy','przyjecia'],operacyjny:['wyjazdy','przyjecia','formularz','nieprzypisane','zgloszenia'],agencja:['przyjecia','zgloszenia','wyjazdy'],admin:['ustawienia','zgloszenia','wyjazdy','przyjecia'],drogowy:['wyjazdy']};
+const ZN={wyjazdy:'Wyjazdy',przyjecia:'Przyjęcia',formularz:'Auto i przyjęcie',nieprzypisane:'Nieprzypisane komunikaty',zgloszenia:'Zgłoszenia i komunikaty',ustawienia:'Ustawienia'};
+const KONC=['wyjechało','wyjechało bez zwolnienia','anulowane'];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+const dzien=d=>{const [y,m,x]=d.split('-').map(Number);return DNI[new Date(y,m-1,x).getDay()]+' '+x.toString().padStart(2,'0')+'.'+String(m).padStart(2,'0')+'.'+y};
+const krot=t=>t?t.slice(8,10)+'.'+t.slice(5,7)+' '+t.slice(11):'–';
+const godz=t=>t?t.slice(11):'–';
+const toPL=d=>d?d.slice(8,10)+'.'+d.slice(5,7)+'.'+d.slice(0,4):'';
+const fromPL=v=>{const m=String(v).trim().match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);return m?m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0'):''};
+const dodajMin=(t,n)=>odejmij(t,-n);
+const plus=(d,n)=>{const [y,m,x]=d.split('-').map(Number);const z=new Date(y,m-1,x+n);return z.getFullYear()+'-'+String(z.getMonth()+1).padStart(2,'0')+'-'+String(z.getDate()).padStart(2,'0')};
+const min=t=>{const [d,h]=t.split(' ');const [y,m,x]=d.split('-').map(Number);const [H,M]=h.split(':').map(Number);return new Date(y,m-1,x,H,M).getTime()/60000};
+const roznica=(a,b)=>{const r=min(b)-min(a);return Math.floor(r/60)+' h '+String(r%60).padStart(2,'0')+' min'};
+const odejmij=(t,n)=>{const z=new Date((min(t)-n)*60000);return z.getFullYear()+'-'+String(z.getMonth()+1).padStart(2,'0')+'-'+String(z.getDate()).padStart(2,'0')+' '+String(z.getHours()).padStart(2,'0')+':'+String(z.getMinutes()).padStart(2,'0')};
+
+let S, ui={rola:null,ekran:'wyjazdy',data:D,auto:null,przyj:null,zgl:null,formTyp:'auto',edyt:null,pre:null,w19:false,fs:false};
+
+// ---------- logika (moduł reguł statusu) ----------
+const WZ=[['upo','UPO (PUESC)','Urzędowe Potwierdzenie Odbioru','Stan „przyjęte przez system”'],
+ ['imp7100','Zwolnienie w przywozie 7100','Powiadomienie importowe','Stan „zwolnione”; założenie zgłoszenia powiązanego z przyjęciem'],
+ ['imp4071','Zwolnienie w przywozie 4071','Powiadomienie o dokonanej odprawie importowej','Stan „zwolnione”'],
+ ['cc529c','Zwolnienie w wywozie (CC529C)','Powiadomienie AES – Zwolnienie do procedury','Stan „zwolnione”'],
+ ['zc460','Kontrola w przywozie (ZC460)','Informacja o kontroli','Stan „kontrola”'],
+ ['cc560c','Kontrola w wywozie (CC560C)','CC560C Kontrola towaru','Stan „kontrola”']];
+const USTAW=()=>({prog:90,wz:Object.fromEntries(WZ.map(w=>[w[0],w[2]])),sms:'Kontener {numer} zwolniony – możliwa rezerwacja slotu w terminalu. Oddział Gdańsk.',
+  konta:[['mwisniewski','Koordynator magazynu'],['azielinska','Dział operacyjny'],['klewandowska','Agencja celna'],['pkaminski','Dział drogowy'],['twojcik','Administrator']]});
+const ZNANI=['PUESC','Program agencji celnej'];
+function rozpoznaj(k){if(!ZNANI.includes(k.nadawca))return null;return Object.keys(S.ust.wz).find(x=>S.ust.wz[x]&&k.temat.startsWith(S.ust.wz[x]))||null}
+function nowy(){return{teraz:D1+' 08:00',zgl:{},auta:{},przyj:{},kom:[],hist:[],krok:0,nk:1,ust:USTAW()}}
+function zapiszKom(t,nadawca,temat,rodzaj,numer,cel){S.kom.push({id:'M'+(S.kom.length+1),czas:t,nadawca,temat,rodzaj,numer,przyp:cel,kiedy:t,reczne:false})}
+function log(typ,id,z,na,zr,u){S.hist.push({czas:S.teraz,typ,id,z,na,zr,u:!!u})}
+function stanAuta(a){ // W3
+  if(KONC.includes(a.konc))return a.konc;
+  const zs=a.zgl.map(s=>S.zgl[s]);
+  if(zs.some(z=>z.stan==='kontrola'))return 'wstrzymane';
+  if(zs.length&&zs.every(z=>z.stan==='zwolnione'))return 'gotowe do załadunku';
+  return 'w przygotowaniu';
+}
+function przelicz(ids,zr,u){
+  for(const id of ids){const a=S.auta[id];if(!a)continue;const n=stanAuta(a);
+    if(n!==a.stan){log('auto',id,a.stan,n,zr,u);a.stan=n;a.zmiana=S.teraz;a.nowe=true}}
+}
+function zmienZgl(sp,na,zr,u,ext){const z=S.zgl[sp];if(!z||z.stan===na)return;
+  log('zgl',sp,z.stan,na,zr,u);z.stan=na;if(na==='zwolnione')z.zwol=ext?.czas||S.teraz;
+  if(ext?.mrn)z.mrn=ext.mrn;
+  for(const id of z.auta){const x=S.auta[id];if(x&&!KONC.includes(x.stan)){x.zmiana=S.teraz;x.nowe=true}}
+  przelicz(z.auta,zr,u);
+  if(z.przyj){const p=S.przyj[z.przyj];if(na==='zwolnione'&&p.typ==='kontener'&&['oczekiwane','kontrola'].includes(p.stan))zmienPrzyj(p.id,'zwolnione w porcie',zr,u);
+    if(na==='kontrola'&&p.stan==='oczekiwane')zmienPrzyj(p.id,'kontrola',zr,u)}
+}
+function zmienPrzyj(id,na,zr,u){const p=S.przyj[id];if(p.stan===na)return;log('przyj',id,p.stan,na,zr,u);p.stan=na;p.zmiana=S.teraz;p.nowe=true}
+function zlecenie(t,sp,proc,fak,kl){S.teraz=t;S.zgl[sp]={sp,proc,fak,kl,mrn:'',lrn:'',stan:'wysłane do agencji',auta:[],przyj:null,odcz:t,zwol:null};
+  log('zgl',sp,'–','wysłane do agencji','Zlecenie odprawy z adresu grupowego (W1)')}
+function upo(t,sp){S.teraz=t;const z=S.zgl[sp];z.lrn=z.lrn||'LRN-'+sp.slice(-4)+'-26';zapiszKom(t,'PUESC','Urzędowe Potwierdzenie Odbioru dla komunikatu','UPO','LRN '+z.lrn,'Z:'+sp);zmienZgl(sp,'przyjęte przez system','Komunikat PUESC: Urzędowe Potwierdzenie Odbioru')}
+function komZwol(t,sp,mrn){S.teraz=t;const z=S.zgl[sp];z.mrn=mrn;
+  const tem=z.proc==='3171'?'Powiadomienie AES – Zwolnienie do procedury (CC529C)':z.proc==='4071'?'Powiadomienie o dokonanej odprawie importowej (nr MRN: '+mrn+')':'Powiadomienie importowe (nr MRN: '+mrn+')';
+  zapiszKom(t,'Program agencji celnej',tem,z.proc==='3171'?'zwolnienie w wywozie (CC529C)':'zwolnienie '+z.proc,z.proc==='7100'?'faktura '+z.fak:'specyfikacja '+sp,z.przyj?'P:'+z.przyj:'Z:'+sp);
+  zmienZgl(sp,'zwolnione','Komunikat: '+tem)}
+function komKontr(t,sp,mrn){S.teraz=t;const z=S.zgl[sp];z.mrn=z.mrn||mrn;
+  const tem=z.proc==='3171'?'CC560C Kontrola towaru – nr własny '+z.lrn+', MRN '+z.mrn:'Informacja o kontroli, wymaganych dokumentach lub dokonanych korektach';
+  zapiszKom(t,z.proc==='3171'?'PUESC':'Program agencji celnej',tem,z.proc==='3171'?'kontrola w wywozie (CC560C)':'kontrola (ZC460)',z.proc==='3171'?'MRN '+z.mrn:'specyfikacja '+sp,'Z:'+sp);
+  zmienZgl(sp,'kontrola','Komunikat: '+tem)}
+function zalozAuto(t,id,data,kl,sps,u){S.teraz=t;S.auta[id]={id,data,kl,zgl:[],stan:null,konc:null,zmiana:t,nowe:true,tel:''};
+  log('auto',id,'–','założone',u?'Użytkownik: '+u:'',!!u);S.auta[id].stan='w przygotowaniu';log('auto',id,'założone','w przygotowaniu','Moduł reguł statusu');
+  przypisz(id,sps,u)}
+function przypisz(id,sps,u){const a=S.auta[id];for(const sp of sps){const z=S.zgl[sp];if(!a.zgl.includes(sp))a.zgl.push(sp);if(!z.auta.includes(id))z.auta.push(id);
+  log('zgl',sp,z.auta.length>1?'przypisane do auta '+z.auta.filter(x=>x!==id).join(', '):'bez auta','przypisane do auta '+z.auta.join(', '),u?'Użytkownik: '+u:'',!!u)}przelicz([id],'Przypisanie zgłoszeń',!!u)}
+function odlacz(id,sp,u){const a=S.auta[id],z=S.zgl[sp];a.zgl=a.zgl.filter(x=>x!==sp);z.auta=z.auta.filter(x=>x!==id);
+  log('zgl',sp,'przypisane do auta '+id,z.auta.length?'przypisane do auta '+z.auta.join(', '):'bez auta','Użytkownik: '+u,true);przelicz([id],'Odłączenie zgłoszenia '+sp,true)}
+function przenies(sp,z1,z2,u){const a=S.auta[z1],b=S.auta[z2],z=S.zgl[sp];a.zgl=a.zgl.filter(x=>x!==sp);if(!b.zgl.includes(sp))b.zgl.push(sp);
+  z.auta=z.auta.filter(x=>x!==z1);if(!z.auta.includes(z2))z.auta.push(z2);
+  log('zgl',sp,'przypisane do auta '+z1,'przypisane do auta '+z2,'Użytkownik: '+u+' (przeniesienie specyfikacji)',true);przelicz([z1,z2],'Przeniesienie specyfikacji '+sp,true)}
+function wyjazd(t,id,u,kom){S.teraz=t;const a=S.auta[id];const ok=a.stan==='gotowe do załadunku';const na=ok?'wyjechało':'wyjechało bez zwolnienia';
+  log('auto',id,a.stan,na,'Użytkownik: '+u+(kom?' – „'+kom+'”':''),true);a.konc=na;a.stan=na;a.zmiana=t;a.wyj=t;a.kom=kom||'';a.nowe=true}
+function przyjazd(t,id,u){S.teraz=t;const p=S.przyj[id];p.przyjazd=t;zmienPrzyj(id,'na placu','Użytkownik: '+u+' (rejestracja przyjazdu pojazdu, W14)',true)}
+function zamknijT(t,id,u){S.teraz=t;const p=S.przyj[id];zmienPrzyj(id,'tranzyt zamknięty','Użytkownik: '+u+' (W10)',true);
+  if(p.zgl)zmienZgl(p.zgl,'zwolnione','Użytkownik: '+u+' (zamknięcie tranzytu)',true)}
+function rewizja(t,id,u,kom){S.teraz=t;zmienPrzyj(id,'kontrola','Użytkownik: '+u+' – „'+kom+'”',true)}
+function przypKom(t,kid,cel,u){S.teraz=t;const k=S.kom.find(x=>x.id===kid);k.przyp=cel;k.kiedy=t;k.reczne=!!u;
+  const zr=u?'Komunikat przypisany ręcznie przez: '+u+' – '+k.temat:'Komunikat: '+k.temat;
+  const na=k.rodzaj==='UPO'?'przyjęte przez system':k.rodzaj.startsWith('kontrola')?'kontrola':'zwolnione';
+  if(cel.startsWith('P:')){const p=S.przyj[cel.slice(2)];const sp='7100/'+p.nr.slice(-4);const fak=k.fak||p.fak;
+    S.zgl[sp]={sp,proc:'7100',fak,kl:p.kl,mrn:k.mrn,lrn:'',stan:'przyjęte przez system',auta:[],przyj:p.id,odcz:t,zwol:null};
+    log('zgl',sp,'–','przyjęte przez system','Założenie zgłoszenia powiązanego z przyjęciem '+p.nr);p.zgl=sp;
+    if(u&&p.fak!==fak){log('przyj',p.id,'faktura '+p.fak,'faktura '+fak,'Korekta numeru faktury: '+u,true);p.fak=fak}
+    zmienZgl(sp,na,zr,!!u)}
+  else{const z=S.zgl[cel.slice(2)];if(k.mrn&&!z.mrn)z.mrn=k.mrn;
+    if(na==='przyjęte przez system'&&z.stan!=='wysłane do agencji'){log('zgl',z.sp,z.stan,z.stan,zr+' (UPO po decyzji organu – bez zmiany stanu)',!!u);return}
+    zmienZgl(z.sp,na,zr,!!u)}}
+function reczna(t,sp,na,kom,mrn,dd,u){S.teraz=t;zmienZgl(sp,na,'Ręczna zmiana: '+u+' – „'+kom+'”'+(na==='zwolnione'?' (MRN '+mrn+', decyzja '+dd+')':''),true,{mrn,czas:na==='zwolnione'?t:null})}
+
+function seed(){S=nowy();
+  zlecenie('2026-12-14 13:10','SP/26/1205','4071','4500098-1','K1');zlecenie('2026-12-14 13:12','SP/26/1206','4071','4500098-2','K1');
+  zalozAuto('2026-12-14 15:00','K1-2',D,'K1',['SP/26/1205','SP/26/1206'],USR.operacyjny);
+  upo('2026-12-14 14:05','SP/26/1205');upo('2026-12-14 14:06','SP/26/1206');
+  zlecenie('2026-12-14 09:40','SP/26/1195','3171','26/UA/0441','UA');zalozAuto('2026-12-14 10:00','26',D1,'UA',['SP/26/1195'],USR.operacyjny);
+  komZwol('2026-12-14 16:12','SP/26/1195','26PL322010E0001195');
+  zlecenie('2026-12-15 08:30','SP/26/1208','4071','4500099','K1');zlecenie('2026-12-15 08:31','SP/26/1209','4071','4500100','K1');
+  zlecenie('2026-12-15 09:00','SP/26/1210','3171','26/UA/0450','UA');
+  komZwol('2026-12-15 09:12','SP/26/1205','26PL322010I0005105');komZwol('2026-12-15 09:40','SP/26/1206','26PL322010I0005106');
+  zalozAuto('2026-12-15 09:20','K1-3',D,'K1',['SP/26/1208','SP/26/1209'],USR.operacyjny);
+  zalozAuto('2026-12-15 09:30','25',D,'UA',['SP/26/1210'],USR.operacyjny);
+  zlecenie('2026-12-15 10:05','SP/26/1201','4071','4500101-1','K1');zlecenie('2026-12-15 10:12','SP/26/1202','4071','4500101-2','K1');
+  zlecenie('2026-12-15 10:30','SP/26/1203','4071','4500102','K1');zlecenie('2026-12-15 10:41','SP/26/1204','4071','4500103-1','K1');
+  upo('2026-12-15 10:20','SP/26/1209');upo('2026-12-15 10:45','SP/26/1210');
+  komZwol('2026-12-15 11:05','SP/26/1208','26PL322010I0005108');
+  wyjazd('2026-12-15 11:30','26',USR.koordynator);
+  const P=(id,typ,nr,proc,fak,kl,stan)=>{S.przyj[id]={id,typ,nr,proc,fak,kl,data:D,stan,zmiana:S.teraz,zgl:null,tel:'',nowe:false};log('przyj',id,'–',stan,'Użytkownik: '+USR.operacyjny,true)};
+  S.teraz='2026-12-15 08:50';P('P1','kontener','MSKU1234567','7100','4500450-Z','MCS','oczekiwane');
+  P('P2','kontener','TGHU7654321','7100','4500388','MCS','oczekiwane');
+  P('P3','tranzyt-mcs','26PL322010T0000123','DSK','4500461','MCS','oczekiwane');
+  P('P4','tranzyt-sklad','26AT000000T0004321','7100','4500470','MCS','oczekiwane');
+  S.zgl['7100/4321']={sp:'7100/4321',proc:'7100',fak:'4500388',kl:'MCS',mrn:'26PL322010I0004321',lrn:'',stan:'przyjęte przez system',auta:[],przyj:'P2',odcz:'2026-12-15 11:20',zwol:null};S.przyj.P2.zgl='7100/4321';
+  S.zgl['DSK/0123']={sp:'DSK/0123',proc:'DSK',fak:'4500461',kl:'MCS',mrn:'26PL322010T0000123',lrn:'',stan:'wysłane do agencji',auta:[],przyj:'P3',odcz:'2026-12-15 09:05',zwol:null};S.przyj.P3.zgl='DSK/0123';
+  S.teraz='2026-12-15 09:05';log('zgl','DSK/0123','–','wysłane do agencji','Zlecenie odprawy z adresu grupowego (W1)');
+  komZwol('2026-12-15 11:20','7100/4321','26PL322010I0004321');
+  S.kom.push({id:'K1',czas:'2026-12-15 11:48',nadawca:'Program agencji celnej',temat:'Powiadomienie importowe (nr MRN: 26PL322010I0004567)',rodzaj:'zwolnienie 7100',numer:'faktura 4500450-2',fak:'4500450-2',mrn:'26PL322010I0004567',dop:'brak; podobne: MSKU1234567 (faktura 4500450-Z)',podp:'P:P1',przyp:null});
+  S.teraz=D1+' 12:00';for(const o of [...Object.values(S.auta),...Object.values(S.przyj)])o.nowe=false;
+}
+const T=x=>x>S.teraz?x:S.teraz;
+const wolny=sp=>S.zgl[sp]&&!S.zgl[sp].auta.length&&!S.zgl[sp].przyj;
+const czekaZgl=sp=>S.zgl[sp]&&!['zwolnione','unieważnione'].includes(S.zgl[sp].stan);
+const KROKI=[
+ {r:'operacyjny',e:'formularz',t:'Dział operacyjny',o:'Zakłada auto K1-1 (załadunek 16.12, Zakład produkcyjny) i przypisuje SP/26/1201–1204 w stanie „wysłane do agencji”.',w:'K1-1: w przygotowaniu (0 z 4)',f:()=>{const sp=['SP/26/1201','SP/26/1202','SP/26/1203','SP/26/1204'].filter(wolny),a=S.auta['K1-1'];ui.edyt='K1-1';
+   if(!a||a.stan==='anulowane'){zalozAuto(T(D1+' 13:20'),'K1-1',D,'K1',sp,USR.operacyjny);return true}
+   if(KONC.includes(a.stan)||!sp.length)return false;S.teraz=T(D1+' 13:20');przypisz('K1-1',sp,USR.operacyjny)}},
+ {r:'koordynator',e:'wyjazdy',t:'Pulpit',o:'Odczytuje ze skrzynki komunikatów powiadomienia o zwolnieniu SP/26/1201–1203 i przypisuje je do zgłoszeń.',w:'K1-1: w przygotowaniu (3 z 4), gwiazdka przy zmianie',f:()=>{let n=0;
+   for(const [sp,g,m] of [['SP/26/1201','15:02','5101'],['SP/26/1202','15:14','5102'],['SP/26/1203','15:27','5103']])if(czekaZgl(sp)){komZwol(T(D1+' '+g),sp,'26PL322010I000'+m);n++}
+   ui.auto='K1-1';return n>0}},
+ {r:'koordynator',e:'wyjazdy',t:'Pulpit',o:'O 16:40 dnia 15.12 przypisuje powiadomienie o zwolnieniu SP/26/1204.',w:'K1-1: gotowe do załadunku (4 z 4)',f:()=>{ui.auto='K1-1';if(!czekaZgl('SP/26/1204'))return false;komZwol(T(D1+' 16:40'),'SP/26/1204','26PL322010I0005104')}},
+ {r:'koordynator',e:'wyjazdy',t:'Koordynator magazynu',o:'O 6:00 dnia 16.12 potwierdza wyjazd auta K1-1.',w:'K1-1: wyjechało',f:()=>{ui.auto='K1-1';const a=S.auta['K1-1'];if(!a||a.stan!=='gotowe do załadunku')return false;wyjazd(T(D+' 06:00'),'K1-1',USR.koordynator)}},
+ {r:'koordynator',e:'wyjazdy',t:'Pulpit',o:'Przypisuje komunikat CC560C o skierowaniu SP/26/1210 do kontroli w wywozie.',w:'Auto 25: wstrzymane, w wykazie wyjątków',f:()=>{ui.auto='25';const z=S.zgl['SP/26/1210'];if(!z||['kontrola','zwolnione','unieważnione'].includes(z.stan))return false;komKontr(T(D+' 07:15'),'SP/26/1210','26PL322010E0001210')}},
+ {r:'koordynator',e:'przyjecia',t:'Koordynator magazynu',o:'Rejestruje przyjazd pojazdu z przesyłką pod tranzytem do MCS (MRN 26PL322010T0000123).',w:'Przyjęcie: na placu',f:()=>{ui.przyj='P3';if(S.przyj.P3?.stan!=='oczekiwane')return false;przyjazd(T(D+' 08:05'),'P3',USR.koordynator)}},
+ {r:'agencja',e:'przyjecia',t:'Agencja celna',o:'Oznacza zamknięcie tranzytu przy deklaracji DSK.',w:'Przyjęcie: tranzyt zamknięty',f:()=>{ui.przyj='P3';if(!['na placu','kontrola'].includes(S.przyj.P3?.stan))return false;zamknijT(T(D+' 08:40'),'P3',USR.agencja)}},
+ {r:'operacyjny',e:'nieprzypisane',t:'Dział operacyjny',o:'Przypisuje ręcznie komunikat z fakturą 4500450-2 do przyjęcia kontenera MSKU1234567.',w:'Lista nieprzypisanych pusta, licznik 0; kontener: zwolnione w porcie',f:()=>{const k=S.kom.find(x=>x.id==='K1');if(!k||k.przyp||k.odrz||S.przyj.P1?.zgl||S.przyj.P1?.stan==='anulowane')return false;przypKom(T(D+' 09:10'),'K1','P:P1',USR.operacyjny)}},
+];
+function doKroku(n){seed();for(let i=0;i<n;i++){if(i===n-1)for(const o of [...Object.values(S.auta),...Object.values(S.przyj)])o.nowe=false;KROKI[i].f()}S.krok=n;
+  if(n===0){ui.auto=null;ui.przyj=null}}
+
+// ---------- widoki ----------
+const stB=s=>`<span class="st ${s==='gotowe do załadunku'?'gotowe':s==='wstrzymane'||s==='kontrola'||s==='wyjechało bez zwolnienia'?'wstrz':KONC.includes(s)||s==='tranzyt zamknięty'?'konc':''}">${esc(s)}</span>`;
+const zw=a=>a.zgl.filter(s=>S.zgl[s].stan==='zwolnione').length+' z '+a.zgl.length;
+const DOZW={'wysłane do agencji':['przyjęte przez system','kontrola','zwolnione','unieważnione'],'przyjęte przez system':['kontrola','zwolnione','unieważnione'],'kontrola':['zwolnione','unieważnione'],'zwolnione':['unieważnione']};
+const moze=(co)=>({wyjazd:['koordynator'],przyjazd:['koordynator'],agencja:['agencja'],edycja:['operacyjny']}[co]||[]).includes(ui.rola);
+const dnav=(id)=>`<div class="dn"><button class="btn" data-dn="-1" aria-label="Poprzedni dzień">‹</button><b>${dzien(ui.data)}</b><button class="btn" data-dn="1" aria-label="Następny dzień">›</button></div>`;
+
+function vWyjazdy(){
+  let auta=Object.values(S.auta).filter(a=>a.data===ui.data&&a.stan!=='anulowane');
+  if(ui.rola==='drogowy')auta=auta.filter(a=>a.kl==='K1'); // W16
+  auta.sort((a,b)=>KL[a.kl].localeCompare(KL[b.kl],'pl')||a.id.localeCompare(b.id,'pl',{numeric:true})); // W12
+  const wyj=auta.filter(a=>a.stan!=='gotowe do załadunku'&&a.stan!=='wyjechało'); // W20
+  const sel=S.auta[ui.auto]&&auta.includes(S.auta[ui.auto])?S.auta[ui.auto]:null;
+  let h=`<div class="fsh"><b>Wyjazdy – ${dzien(ui.data)}</b><span>${godz(S.teraz)} · odświeżanie co 30 s</span><button class="btn" id="fsx">Zamknij tryb pełnoekranowy</button></div>
+  <div class="bar"><h1>Wyjazdy</h1>${dnav()}<div class="r"><button class="btn" id="fs">Tryb pełnoekranowy</button></div></div>`; // W13
+  if(ui.rola==='drogowy')h+=`<p class="mut sm" style="margin:-4px 0 12px">Podgląd ładunków do zakładu produkcyjnego. Dział drogowy nie wprowadza zmian.</p>`;
+  if(wyj.length)h+=`<div class="pan wyj"><!-- W20 --><h2>Wyjątki na początek zmiany – auta bez stanu „gotowe do załadunku”</h2><ul>${wyj.map(a=>{const br=a.zgl.filter(s=>S.zgl[s].stan!=='zwolnione');
+    return `<li><b>${esc(a.id)}</b> · ${esc(KL[a.kl])} · ${esc(a.stan)}${a.kom?' („'+esc(a.kom)+'”)':''}${br.length?' – brakuje: '+br.map(s=>esc(s)+' ('+esc(S.zgl[s].stan)+')').join(', '):''}</li>`}).join('')}</ul></div>`;
+  h+=`<div class="pan" style="padding:0"><div class="scroll"><table><thead><tr><th>Auto</th><th>Klient</th><th>Załadunek</th><th>Stan auta</th><th class="c">Zwolnione</th><th>Ostatnia zmiana</th></tr></thead><tbody>`;
+  h+=auta.map(a=>`<tr class="kl${sel===a?' zaz':''}" data-auto="${esc(a.id)}" tabindex="0"><td><b class="${ui.fs?'big':''}">${esc(a.id)}</b></td><td>${esc(KL[a.kl])}</td><td>${dzien(a.data)}</td><td>${stB(a.stan)}</td><td class="c">${zw(a)}</td><td class="nw">${krot(a.zmiana)} ${a.nowe?'<span class="gw" title="Zmiana od ostatniego otwarcia ekranu">★</span>':''}</td></tr>`).join('')||`<tr><td colspan="6" class="pusto">Brak aut z załadunkiem w tym dniu.</td></tr>`;
+  h+=`</tbody></table></div></div><div class="uw">★ zmiana stanu od ostatniego otwarcia ekranu · widok odświeża się samoczynnie · stan auta wylicza pulpit ze stanów przypisanych zgłoszeń</div>`;
+  if(sel){const gw=sel.stan==='gotowe do załadunku',kon=KONC.includes(sel.stan);
+    h+=`<div class="pan" style="margin-top:14px"><div class="bar"><h2 style="margin:0">Zgłoszenia auta ${esc(sel.id)}</h2><span class="mut">${esc(KL[sel.kl])} · ${stB(sel.stan)}</span><div class="r">`;
+    if(moze('wyjazd')&&!kon){h+=`<!-- W15 --><button class="btn p" id="bwyj" ${gw?'':'disabled'} title="${gw?'':'Potwierdzenie możliwe tylko w stanie „gotowe do załadunku”'}">Potwierdź wyjazd</button>`;
+      if(!gw&&ui.rola==='koordynator')h+=`<button class="lnk" id="bwyjb">Wyjazd bez zwolnienia…</button>`}
+    if(kon)h+=`<span class="mut">${esc(sel.stan)} ${krot(sel.wyj)}</span>`;
+    h+=`</div></div>${moze('wyjazd')&&!kon&&!gw?'<div class="uw" style="margin:-6px 0 8px">Potwierdzenie wyjazdu jest nieaktywne, dopóki wszystkie zgłoszenia nie są zwolnione.</div>':''}
+    <div class="scroll"><table><thead><tr><th>Specyfikacja</th><th>Procedura</th><th>Faktura</th><th>Stan zgłoszenia</th><th>Zwolnienie</th><th></th></tr></thead><tbody>${sel.zgl.map(s=>{const z=S.zgl[s];return `<tr><td>${esc(s)}</td><td>${esc(z.proc)}</td><td>${esc(z.fak)}</td><td>${stB(z.stan)}</td><td>${krot(z.zwol)}</td><td><button class="lnk" data-zgl="${esc(s)}">Szczegóły</button></td></tr>`}).join('')||'<tr><td colspan="6" class="pusto">Brak przypisanych zgłoszeń.</td></tr>'}</tbody></table></div></div>`}
+  return h;
+}
+const TYP={kontener:'kontener','tranzyt-mcs':'pod tranzytem do MCS','tranzyt-sklad':'pod tranzytem na skład'};
+function vPrzyjecia(){
+  const ps=Object.values(S.przyj).filter(p=>p.data===ui.data&&p.stan!=='anulowane');
+  const sel=S.przyj[ui.przyj];
+  let h=`<div class="bar"><h1>Przyjęcia</h1>${dnav()}</div>`;
+  if(ui.rola==='agencja'){const n=ps.filter(p=>p.typ!=='kontener'&&p.stan==='na placu').length;h+=`<p class="sm" style="margin:-4px 0 12px">${n?'<b>'+n+'</b> przesyłk'+(n===1?'a':'i')+' pod tranzytem czeka na placu na zamknięcie tranzytu.':'Żadna przesyłka pod tranzytem nie czeka na placu.'}</p>`}
+  h+=`<div class="pan" style="padding:0"><div class="scroll"><table><thead><tr><th>Kontener / MRN tranzytu</th><th>Rodzaj</th><th>Procedura</th><th>Faktura</th><th>Klient</th><th>Stan przyjęcia</th><th>Ostatnia zmiana</th><th>Działania</th></tr></thead><tbody>`;
+  h+=ps.map(p=>{let a='';
+    if(moze('przyjazd')&&((p.typ==='kontener'&&p.stan==='zwolnione w porcie')||(p.typ!=='kontener'&&p.stan==='oczekiwane')))a=`<button class="btn p" data-pa="przyjazd" data-p="${p.id}">Zarejestruj przyjazd</button>`; // W14
+    else if(moze('przyjazd')&&p.typ==='kontener'&&p.stan==='oczekiwane')a=`<span class="mut sm">przyjazd po zwolnieniu w porcie</span>`;
+    if(moze('agencja')&&p.typ!=='kontener'&&['na placu','kontrola'].includes(p.stan))a=`<button class="btn p" data-pa="zamknij" data-p="${p.id}">Oznacz zamknięcie tranzytu</button>${p.stan==='na placu'?` <button class="btn" data-pa="rewizja" data-p="${p.id}">Oznacz skierowanie do rewizji</button>`:''}`; // W10
+    return `<tr class="kl${sel===p?' zaz':''}" data-przyj="${p.id}" tabindex="0"><td><b>${esc(p.nr)}</b></td><td>${TYP[p.typ]}</td><td>${esc(p.proc)}</td><td>${esc(p.fak)}</td><td>${esc(KL[p.kl])}</td><td>${stB(p.stan)}</td><td class="nw">${krot(p.zmiana)} ${p.nowe?'<span class="gw">★</span>':''}</td><td>${a||'<span class="mut">–</span>'}</td></tr>`}).join('')||'<tr><td colspan="8" class="pusto">Brak przyjęć w tym dniu.</td></tr>';
+  h+=`</tbody></table></div></div>`;
+  if(sel){const ev=S.hist.filter(e=>(e.typ==='przyj'&&e.id===sel.id)||(sel.zgl&&e.typ==='zgl'&&e.id===sel.zgl));
+    h+=`<div class="pan" style="margin-top:14px"><h2>Historia przyjęcia ${esc(sel.nr)}</h2>${sel.zgl?'<p class="sm" style="margin:0 0 10px">Zgłoszenie: <button class="lnk" data-zgl="'+esc(sel.zgl)+'">'+esc(sel.zgl)+'</button></p>':''}${os(ev)}
+    <label class="f" style="max-width:340px;margin-top:6px"><span>Telefon przewoźnika – moduł SMS (etap II)</span><input disabled placeholder="dostępne w etapie II (W9, W17)"></label></div>`}
+  return h;
+}
+function os(ev){return `<ol class="os">${ev.slice().sort((a,b)=>a.czas.localeCompare(b.czas)).map(e=>`<li class="${e.u?'u':''}"><span class="t">${krot(e.czas)}</span><span class="k"></span><span><b>${esc(e.z)} → ${esc(e.na)}</b>${e.typ==='auto'?' <span class="mut sm">(auto '+esc(e.id)+')</span>':''}<br><span class="sm mut">${esc(e.zr)}</span></span></li>`).join('')}</ol>`}
+
+function vFormularz(){ // W6, W7, W9
+  const wolne=Object.values(S.zgl).filter(z=>!z.auta.length&&!z.przyj&&z.stan!=='unieważnione');
+  const pre=ui.pre||{};
+  let h=`<div class="bar"><h1>Auto i przyjęcie</h1></div><div class="g2"><div class="pan"><div class="seg"><button data-ft="auto" class="${ui.formTyp==='auto'?'on':''}">Auto</button><button data-ft="przyj" class="${ui.formTyp==='przyj'?'on':''}">Przyjęcie</button></div>`;
+  if(ui.formTyp==='auto'){h+=`<h2>Nowe auto z listy wyjazdowej</h2><form id="fauto"><div class="f3">
+    <label class="f"><span>Oznaczenie z listy wyjazdowej</span><input id="fa_id" required value="${esc(pre.id||'')}" placeholder="np. K1-4"></label>
+    <label class="f"><span>Data załadunku</span><input id="fa_d" required inputmode="numeric" placeholder="dd.mm.rrrr" value="${toPL(pre.d||D)}"></label>
+    <label class="f"><span>Klient</span><select id="fa_k">${Object.entries(KL).filter(([k])=>k!=='MCS').map(([k,v])=>`<option value="${k}" ${pre.k===k?'selected':''}>${esc(v)}</option>`).join('')}</select></label></div>
+    <label class="f"><span>Telefon przewoźnika</span><input disabled placeholder="moduł SMS – etap II"></label>
+    <h2 style="margin-top:6px">Zgłoszenia bez auta <span class="mut sm">(z odczytanych zleceń odprawy, numerów nie wpisuje się ręcznie)</span></h2>
+    <div class="scroll"><table><thead><tr><th></th><th>Specyfikacja</th><th>Procedura</th><th>Faktura</th><th>Stan</th><th>Odczytano</th></tr></thead><tbody>${wolne.map(z=>`<tr><td><input type="checkbox" class="fa_z" value="${esc(z.sp)}" id="cz_${esc(z.sp).replace(/\W/g,'_')}" ${(pre.z||[]).includes(z.sp)?'checked':''} aria-label="Przypisz ${esc(z.sp)}"></td><td>${esc(z.sp)}</td><td>${esc(z.proc)}</td><td>${esc(z.fak)}</td><td>${stB(z.stan)}</td><td>${krot(z.odcz)}</td></tr>`).join('')||'<tr><td colspan="6" class="pusto">Wszystkie zgłoszenia są przypisane.</td></tr>'}</tbody></table></div>
+    <div class="err sm" id="fa_err" style="color:var(--acc);min-height:18px"></div><button class="btn p" type="submit">Zapisz auto i przypisz zaznaczone</button></form>`}
+  else{h+=`<h2>Nowe przyjęcie</h2><form id="fprz"><div class="f3">
+    <label class="f"><span>Rodzaj</span><select id="fp_t"><option value="kontener">kontener</option><option value="tranzyt-mcs">pod tranzytem do MCS</option><option value="tranzyt-sklad">pod tranzytem na skład</option></select></label>
+    <label class="f"><span>Numer kontenera albo MRN tranzytu</span><input id="fp_nr" required></label>
+    <label class="f"><span>Numer faktury</span><input id="fp_f" required></label>
+    <label class="f"><span>Data przyjazdu</span><input id="fp_d" inputmode="numeric" placeholder="dd.mm.rrrr" value="${toPL(D)}" required></label>
+    <label class="f"><span>Klient</span><select id="fp_k"><option value="MCS">${KL.MCS}</option></select></label>
+    <label class="f"><span>Telefon przewoźnika</span><input disabled placeholder="moduł SMS – etap II"></label></div>
+    <div class="err sm" id="fp_err" style="color:var(--acc);min-height:18px"></div><button class="btn p" type="submit">Zapisz przyjęcie</button></form>`}
+  h+=`</div>`;
+  if(ui.formTyp==='przyj')return h+vEdPrzyj()+`</div>`;
+  const aut=Object.values(S.auta).filter(a=>!KONC.includes(a.stan)).sort((a,b)=>a.data.localeCompare(b.data)||a.id.localeCompare(b.id,'pl',{numeric:true}));
+  const e=S.auta[ui.edyt]&&!KONC.includes(S.auta[ui.edyt].stan)?S.auta[ui.edyt]:aut[0];
+  h+=`<div class="pan"><h2>Edycja auta</h2>`;
+  if(e){h+=`<div class="f3"><label class="f"><span>Auto</span><select id="ed_a">${aut.map(a=>`<option value="${esc(a.id)}" ${a===e?'selected':''}>${esc(a.id)} – ${dzien(a.data)} – ${esc(KL[a.kl])}</option>`).join('')}</select></label>
+    <label class="f"><span>Data załadunku</span><input id="ed_d" inputmode="numeric" placeholder="dd.mm.rrrr" value="${toPL(e.data)}"></label></div>
+    <p class="sm" style="margin:0 0 8px">Stan: ${stB(e.stan)} · zwolnione ${zw(e)}</p>
+    <div class="scroll"><table><thead><tr><th>Specyfikacja</th><th>Stan</th><th>Przenieś do innego auta</th><th></th></tr></thead><tbody>${e.zgl.map(s=>`<tr><td>${esc(s)}</td><td>${stB(S.zgl[s].stan)}</td><td><select class="ed_t" data-sp="${esc(s)}" aria-label="Auto docelowe dla ${esc(s)}">${aut.filter(a=>a!==e).map(a=>`<option value="${esc(a.id)}">${esc(a.id)} (${a.data.slice(8)}.${a.data.slice(5,7)})</option>`).join('')}</select> <button class="btn" data-mv="${esc(s)}">Przenieś</button></td><td><button class="lnk" data-od="${esc(s)}">Odłącz</button></td></tr>`).join('')||'<tr><td colspan="4" class="pusto">Brak zgłoszeń.</td></tr>'}</tbody></table></div>
+    <div class="bar" style="margin:12px 0 0"><label class="f" style="margin:0;flex:1 1 260px"><span>Dopisz zgłoszenie</span><select id="ed_dz">${Object.values(S.zgl).filter(z=>!z.przyj&&z.stan!=='unieważnione'&&!e.zgl.includes(z.sp)&&z.auta.every(x=>!KONC.includes(S.auta[x].stan))).sort((a,b)=>a.auta.length-b.auta.length||a.sp.localeCompare(b.sp)).map(z=>`<option value="${esc(z.sp)}">${esc(z.sp)} – ${esc(z.stan)}${z.auta.length?' (też w aucie '+esc(z.auta.join(', '))+')':' (bez auta)'}</option>`).join('')}</select></label><button class="btn" id="ed_dop" style="align-self:end">Dopisz</button></div>
+    <div class="bar" style="margin:12px 0 0"><button class="btn" id="ed_zd">Zapisz datę załadunku</button><button class="btn" id="ed_us">Usuń auto</button></div>
+    <div class="uw">Dopisanie niezwolnionego zgłoszenia lub przeniesienie specyfikacji cofa auto do stanu „w przygotowaniu”.</div>`}
+  else h+=`<p class="pusto">Brak aut do edycji.</p>`;
+  return h+`</div></div>`;
+}
+function vEdPrzyj(){ // W7
+  const ps=Object.values(S.przyj).filter(p=>!['na placu','tranzyt zamknięty','anulowane'].includes(p.stan)).sort((a,b)=>a.data.localeCompare(b.data));
+  const e=ps.find(p=>p.id===ui.edytP)||ps[0];
+  if(!e)return `<div class="pan"><h2>Edycja przyjęcia</h2><p class="pusto">Brak przyjęć do edycji.</p></div>`;
+  return `<div class="pan"><h2>Edycja przyjęcia</h2><label class="f"><span>Przyjęcie</span><select id="ep_p">${ps.map(p=>`<option value="${p.id}" ${p===e?'selected':''}>${esc(p.nr)} – ${TYP[p.typ]} – ${dzien(p.data)}</option>`).join('')}</select></label>
+  <p class="sm" style="margin:0 0 8px">Stan: ${stB(e.stan)} · procedura ${esc(e.proc)}${e.zgl?' · zgłoszenie '+esc(e.zgl):''}</p>
+  <div class="f3"><label class="f"><span>Data przyjazdu</span><input id="ep_d" inputmode="numeric" placeholder="dd.mm.rrrr" value="${toPL(e.data)}"></label><label class="f"><span>Numer faktury</span><input id="ep_f" value="${esc(e.fak)}"></label></div>
+  <div class="bar" style="margin:4px 0 0"><button class="btn" id="ep_zap">Zapisz zmiany</button><button class="btn" id="ep_us">Usuń przyjęcie</button></div>
+  <div class="uw">Po rejestracji przyjazdu przyjęcia nie edytuje się w pulpicie – dalsza obsługa odbywa się w WMS.</div></div>`;
+}
+function vNieprz(){ // W4, W8, W21
+  const ks=S.kom.filter(k=>!k.przyp&&!k.odrz);
+  const opcje=k=>{const o=[...Object.values(S.przyj).filter(p=>!p.zgl).map(p=>['P:'+p.id,'przyjęcie '+p.nr+' (faktura '+p.fak+')']),...Object.values(S.zgl).filter(z=>!['zwolnione','unieważnione'].includes(z.stan)).map(z=>['Z:'+z.sp,'zgłoszenie '+z.sp+' (faktura '+z.fak+')'])];
+    return o.map(([v,t])=>`<option value="${esc(v)}" ${k.podp===v?'selected':''}>${esc(t)}</option>`).join('')};
+  let h=`<div class="bar"><h1>Nieprzypisane komunikaty</h1><span class="mut">${ks.length} ${ks.length===1?'pozycja':ks.length<5&&ks.length>1?'pozycje':'pozycji'}</span></div>
+  <div class="pan" style="padding:0"><div class="scroll"><table><thead><tr><th>Odebrano</th><th>Temat wiadomości</th><th>Rozpoznany rodzaj</th><th>Odczytany numer</th><th>Pasujące zgłoszenia</th><th>Przypisz do</th><th></th></tr></thead><tbody>`;
+  h+=ks.map(k=>k.podej?`<tr><td class="nw">${krot(k.czas)}</td><td>${esc(k.temat)}<br><span class="sm"><b>${esc(k.nadawca)}</b> – podejrzana, nieznany nadawca (W21)</span></td><td>–</td><td>–</td><td>–</td><td class="mut">nie przypisuje się</td><td><button class="btn" data-odrz="${k.id}">Odrzuć</button></td></tr>`
+    :`<tr><td class="nw">${krot(k.czas)}</td><td>${esc(k.temat)}<br><span class="sm mut">${esc(k.nadawca)}</span></td><td>${esc(k.rodzaj)}</td><td>${esc(k.numer)}</td><td>${esc(k.dop)}</td><td><select id="sel_${k.id}" aria-label="Cel przypisania" style="max-width:230px">${opcje(k)}</select></td><td><button class="btn p" data-kp="${k.id}">Przypisz</button></td></tr>`).join('')||'<tr><td colspan="7" class="pusto">Brak nieprzypisanych komunikatów.</td></tr>';
+  const zr=S.kom.filter(k=>k.przyp&&k.reczne);
+  h+=`</tbody></table></div></div>`;
+  if(zr.length)h+=`<div class="uw">Przypisane ręcznie: ${zr.map(k=>esc(k.numer)+' → '+esc(k.przyp.startsWith('P:')?S.przyj[k.przyp.slice(2)].nr:k.przyp.slice(2))+' ('+krot(k.kiedy)+')').join('; ')}</div>`;
+  return h;
+}
+function vSzczegoly(){ // W5, W11, W18
+  const z=S.zgl[ui.zgl];if(!z)return '<p class="pusto">Nie znaleziono zgłoszenia.</p>';
+  const ev=S.hist.filter(e=>(e.typ==='zgl'&&e.id===z.sp)||(e.typ==='auto'&&z.auta.includes(e.id)&&(KONC.includes(e.na)||e.na==='gotowe do załadunku'))||(z.przyj&&e.typ==='przyj'&&e.id===z.przyj));
+  const wy=z.auta.map(a=>S.auta[a]).find(a=>a.wyj);
+  let h=`<div class="bar"><button class="lnk" id="wstecz">‹ Wróć</button><h1>Zgłoszenie ${esc(z.sp)}</h1>${stB(z.stan)}<div class="r">${moze('agencja')&&DOZW[z.stan]?'<button class="btn p" id="brz">Zmień stan ręcznie</button>':''}</div></div>
+  <div class="pan"><div class="det">
+  ${[['Procedura',z.proc],['Faktura',z.fak],['MRN',z.mrn||'–'],['LRN',z.lrn||'–'],['Klient',KL[z.kl]]].map(([a,b])=>`<div><span class="lb">${a}</span>${esc(b)}</div>`).join('')}
+  <div><span class="lb">${z.przyj?'Przyjęcie':'Auto'}</span>${z.przyj?esc(S.przyj[z.przyj].nr):z.auta.map(a=>`<button class="lnk" data-auto2="${esc(a)}">${esc(a)}</button> (${stB(S.auta[a].stan)})`).join(', ')||'bez auta'}</div>
+  <div><span class="lb">Odczytano zlecenie odprawy</span>${krot(z.odcz)}</div><div><span class="lb">Zwolnienie</span>${krot(z.zwol)}</div>
+  ${z.przyj?'':`<div><span class="lb">Wyjazd auta</span>${wy?krot(wy.wyj):'–'}</div><div><span class="lb">Od zwolnienia do wyjazdu</span><b>${wy&&z.zwol?roznica(z.zwol,wy.wyj):'–'}</b></div>`}
+  </div></div><div class="pan"><h2>Historia zgłoszenia</h2>${os(ev)}<div class="uw">Wypełniony punkt oznacza zmianę wprowadzoną przez użytkownika.</div></div>`;
+  return h;
+}
+
+function vZgl(){ // odczyt: wszystkie zgłoszenia i komunikaty (tab. 4.3)
+  const f=(ui.fz||'').toLowerCase();
+  const zs=Object.values(S.zgl).filter(z=>!f||[z.sp,z.fak,z.mrn,z.stan,...z.auta].some(x=>x&&x.toLowerCase().includes(f))).sort((a,b)=>b.odcz.localeCompare(a.odcz));
+  const ost=z=>S.hist.filter(e=>e.typ==='zgl'&&e.id===z.sp).map(e=>e.czas).sort().pop();
+  const ks=S.kom.slice().sort((a,b)=>b.czas.localeCompare(a.czas)).slice(0,25);
+  const gdzie=k=>k.odrz?'odrzucona':!k.przyp?'nieprzypisany':k.przyp.startsWith('P:')?'przyjęcie '+S.przyj[k.przyp.slice(2)].nr:k.przyp.slice(2);
+  return `<div class="bar"><h1>Zgłoszenia i komunikaty</h1><label class="f" style="margin:0 0 0 auto;width:min(320px,100%)"><span class="vh">Filtr</span><input id="fz" placeholder="Filtruj: numer, faktura, stan, auto" value="${esc(ui.fz||'')}"></label></div>
+  <div class="pan" style="padding:0"><div class="scroll"><table><thead><tr><th>Specyfikacja</th><th>Procedura</th><th>Faktura</th><th>MRN</th><th>Stan zgłoszenia</th><th>Auto / przyjęcie</th><th>Ostatnia zmiana</th></tr></thead><tbody>${zs.map(z=>`<tr><td><button class="lnk" data-zgl="${esc(z.sp)}">${esc(z.sp)}</button></td><td>${esc(z.proc)}</td><td>${esc(z.fak)}</td><td class="sm">${esc(z.mrn||'–')}</td><td>${stB(z.stan)}</td><td>${z.przyj?esc(S.przyj[z.przyj].nr):esc(z.auta.join(', ')||'bez auta')}</td><td class="nw">${krot(ost(z))}</td></tr>`).join('')||'<tr><td colspan="7" class="pusto">Brak zgłoszeń.</td></tr>'}</tbody></table></div></div>
+  <div class="pan" style="padding:0"><h2 style="padding:12px 16px 0">Ostatnie komunikaty</h2><div class="scroll"><table><thead><tr><th>Odebrano</th><th>Nadawca</th><th>Temat</th><th>Rozpoznany rodzaj</th><th>Przypisano do</th></tr></thead><tbody>${ks.map(k=>`<tr><td class="nw">${krot(k.czas)}</td><td>${esc(k.nadawca)}</td><td>${esc(k.temat)}</td><td>${esc(k.podej?'podejrzana (W21)':k.rodzaj)}</td><td>${esc(gdzie(k))}${k.reczne?' <span class="mut sm">(ręcznie)</span>':''}</td></tr>`).join('')}</tbody></table></div></div>`;
+}
+function vUst(){ // administrator (tab. 4.3, 4.5, 4.6)
+  const u=S.ust,ed=ui.rola==='admin';
+  return `<div class="bar"><h1>Ustawienia pulpitu</h1></div><div class="g2">
+  <div class="pan"><h2>Skrzynki pocztowe</h2><div class="scroll"><table><thead><tr><th>Skrzynka</th><th>Odczytywane wiadomości</th><th>Ostatni odczyt</th></tr></thead><tbody>
+  <tr><td>Adres grupowy</td><td>zlecenia odprawy (W1)</td><td class="nw">${ui.w19?'błąd połączenia':krot(S.teraz)}</td></tr><tr><td>Skrzynka komunikatów</td><td>UPO i powiadomienia (W2)</td><td class="nw">${ui.w19?'błąd połączenia':krot(S.teraz)}</td></tr></tbody></table></div>
+  <div class="uw">Odczyt co 5 minut. Wiadomości nie są zmieniane ani usuwane ze skrzynek.</div>
+  <h2 style="margin-top:14px">Ostrzeżenie o przerwie w napływie powiadomień (W19)</h2>
+  <div class="f3"><label class="f"><span>Próg [min]</span><input id="u_prog" inputmode="numeric" value="${u.prog}" ${ed?'':'disabled'}></label></div>
+  <h2>Treść wiadomości SMS (etap II)</h2><label class="f"><span>Zwolnienie kontenera</span><textarea id="u_sms" rows="2" disabled>${esc(u.sms)}</textarea></label>
+  ${ed?'<button class="btn p" id="u_zap">Zapisz próg ostrzeżenia</button>':''}</div>
+  <div class="pan"><h2>Konta użytkowników</h2><div class="scroll"><table><thead><tr><th>Login</th><th>Stanowisko</th></tr></thead><tbody>${u.konta.map(([l,s])=>`<tr><td>${esc(l)}</td><td>${esc(s)}</td></tr>`).join('')}</tbody></table></div>
+  ${ed?`<div class="f3" style="margin-top:10px"><label class="f"><span>Nowy login</span><input id="u_log"></label><label class="f"><span>Stanowisko</span><select id="u_st">${Object.values(ROLE).map(r=>`<option>${r}</option>`).join('')}</select></label></div><button class="btn" id="u_dod">Dodaj konto</button>`:''}</div></div>
+  <div class="pan"><h2>Wzorce rozpoznawania komunikatów (tabela 4.6)</h2><p class="sm mut" style="margin:0 0 8px">Pulpit rozpoznaje rodzaj komunikatu po początku tematu wiadomości od znanego nadawcy (PUESC, program agencji). Temat niepasujący do wzorca trafia na listę nieprzypisanych.</p>
+  <div class="scroll"><table><thead><tr><th>Rodzaj komunikatu</th><th>Temat zaczyna się od</th><th>Działanie pulpitu</th></tr></thead><tbody>${WZ.map(([k,n,,dz])=>`<tr><td>${esc(n)}</td><td><input class="u_wz" data-k="${k}" value="${esc(u.wz[k])}" ${ed?'':'disabled'} aria-label="Wzorzec: ${esc(n)}" style="width:100%;border:1px solid var(--line);border-radius:4px;padding:6px 8px;background:var(--pan)"></td><td class="sm">${esc(dz)}</td></tr>`).join('')}</tbody></table></div>
+  ${ed?'<button class="btn p" id="u_wzz" style="margin-top:10px">Zapisz wzorce</button> <button class="btn" id="u_wzd" style="margin-top:10px">Przywróć domyślne</button>':''}</div>`;
+}
+
+// ---------- render ----------
+function render(){
+  $('demo').hidden=!ui.rola;
+  if(!ui.rola){$('app').hidden=true;$('start').hidden=false;return}
+  $('start').hidden=true;$('app').hidden=false;$('rola').value=ui.rola;
+  if(!ZAK[ui.rola].includes(ui.ekran)&&ui.ekran!=='szczegoly')ui.ekran=ZAK[ui.rola][0];
+  const n=S.kom.filter(k=>!k.przyp&&!k.odrz).length;
+  $('zak').innerHTML=ZAK[ui.rola].map(e=>`<button data-e="${e}" class="${ui.ekran===e?'on':''}">${ZN[e]}${e==='nieprzypisane'?`<span class="licz${n?'':' zero'}">${n}</span>`:''}${e==='wyjazdy'&&ui.rola==='agencja'?' <span class="sm">(podgląd)</span>':''}</button>`).join('');
+  $('zeg').textContent=dzien(S.teraz.slice(0,10))+', '+godz(S.teraz);
+  $('odczyt').textContent=ui.w19?'':'Odczyt poczty co 5 min, ostatnio '+godz(S.teraz);
+  const czeka=Object.values(S.zgl).filter(z=>['wysłane do agencji','przyjęte przez system'].includes(z.stan)).length;
+  $('w19').className=ui.w19?'on':'';
+  $('w19').innerHTML=ui.w19?`<b>Od ${godz(odejmij(S.teraz,S.ust.prog))} nie wpłynęło żadne powiadomienie z programu agencji</b>, a ${czeka} zgłoszeń czeka na decyzję organu. Stan „w przygotowaniu” może oznaczać brak informacji.`:'';
+  document.body.classList.toggle('fs',ui.fs);
+  $('widok').innerHTML={zgloszenia:vZgl,ustawienia:vUst,wyjazdy:vWyjazdy,przyjecia:vPrzyjecia,formularz:vFormularz,nieprzypisane:vNieprz,szczegoly:vSzczegoly}[ui.ekran]();
+  $('dkr').textContent=S.krok>=KROKI.length?'tryb swobodny':'krok '+S.krok+' z '+KROKI.length;
+  const k=KROKI[S.krok-1],dal=KROKI[S.krok];
+  $('dopis').innerHTML=(S.krok?`<b>${S.krok}. ${esc(k.t)}</b>${esc(k.o)}<br><span class="mut">Oczekiwany stan: ${esc(k.w)}</span>${ui.pomin?'<br><b>Krok pominięty – stan zmieniono wcześniej ręcznie.</b>':''}`:`<b>Stan początkowy</b>Auto K1-1 jeszcze nie istnieje, a SP/26/1201–1204 czekają na liście „Zgłoszenia bez auta”.`)
+    +(dal?`<br><span class="mut">Następnie: ${esc(dal.o)}</span>`:`<br><br><b>Scenariusz zakończony.</b>Możesz dalej swobodnie klikać na każdym stanowisku. Nowe zlecenia odprawy i komunikaty dodasz w zakładce „Symulacja poczty”.`);
+  $('dprev').disabled=!S.krok;$('dnext').disabled=S.krok>=KROKI.length;$('dw19').checked=ui.w19;$('dund').disabled=!cofnij.length;
+  $('demo').hidden=!ui.rola;
+  const sc=$('s_c'),sv=sc.value;
+  const cele=[...Object.values(S.zgl).filter(z=>z.proc!=='DSK'&&!['zwolnione','unieważnione'].includes(z.stan)).map(z=>['Z:'+z.sp,z.sp+' ('+z.proc+', '+z.stan+')']),
+    ...Object.values(S.przyj).filter(p=>p.proc==='7100'&&!p.zgl&&!['anulowane','tranzyt zamknięty'].includes(p.stan)).map(p=>['P:'+p.id,'przyjęcie '+p.nr+' (7100)'])];
+  sc.innerHTML=cele.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('')||'<option value="">brak zgłoszeń czekających na komunikat</option>';
+  if(cele.some(c=>c[0]===sv))sc.value=sv;
+  zapisz();
+}
+function zapisz(){if(document.body.classList.contains('czysto'))return;try{localStorage.setItem('pulpit-stan',JSON.stringify({S,ui:{rola:ui.rola,ekran:ui.ekran==='szczegoly'?'wyjazdy':ui.ekran,data:ui.data,w19:ui.w19}}))}catch(e){}}
+let cofnij=[];
+function akcja(fn){const kopia=JSON.stringify(S);S.teraz=dodajMin(S.teraz,1);const r=fn();if(r===false){S=JSON.parse(kopia);return false}cofnij.push(kopia);if(cofnij.length>40)cofnij.shift();return true}
+function idz(e){if(ui.ekran==='wyjazdy'&&e!=='wyjazdy')for(const a of Object.values(S.auta))a.nowe=false;
+  if(ui.ekran==='przyjecia'&&e!=='przyjecia')for(const p of Object.values(S.przyj))p.nowe=false;
+  ui.ekran=e;ui.fs=false;render();window.scrollTo(0,0)}
+function ustawRole(r){ui.rola=r;ui.ekran=ZAK[r][0];try{localStorage.setItem('pulpit-rola',r)}catch(e){}render()}
+
+// ---------- okno dialogowe ----------
+function okno(html,ok){$('modb').innerHTML=html+`<div class="err" id="merr"></div><div class="act"><button class="btn" id="mno">Anuluj</button><button class="btn p" id="mok">Zatwierdź</button></div>`;
+  $('mod').classList.add('on');const f=$('modb').querySelector('textarea,input,select');(f||$('mok')).focus();
+  $('mno').onclick=zamk;$('mok').onclick=()=>{let e;akcja(()=>{e=ok();return e?false:true});if(e){$('merr').textContent=e;return}zamk();render()}}
+function zamk(){$('mod').classList.remove('on')}
+
+// ---------- zdarzenia ----------
+document.addEventListener('click',ev=>{const t=ev.target.closest('button,tr.kl');if(!t)return;const d=t.dataset;
+  if(d.r)return ustawRole(d.r);
+  if(d.e)return idz(d.e);
+  if(d.dn){ui.data=plus(ui.data,+d.dn);return render()}
+  if(t.matches('tr.kl')&&d.auto){ui.auto=ui.auto===d.auto?null:d.auto;return render()}
+  if(t.matches('tr.kl')&&d.przyj){if(ev.target.closest('button'))return;ui.przyj=ui.przyj===d.przyj?null:d.przyj;return render()}
+  if(d.zgl){ui.zgl=d.zgl;ui.powrot=ui.ekran;return idz('szczegoly')}
+  if(d.auto2){ui.auto=d.auto2;ui.data=S.auta[d.auto2].data;return idz('wyjazdy')}
+  if(t.id==='wstecz')return idz(ui.powrot||ZAK[ui.rola][0]);
+  if(t.id==='fs'){ui.fs=true;try{document.documentElement.requestFullscreen?.().catch(()=>{})}catch(e){}return render()}
+  if(t.id==='fsx'){ui.fs=false;try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}return render()}
+  if(t.id==='bwyj'){const id=ui.auto;akcja(()=>wyjazd(S.teraz,id,USR[ui.rola]));return render()}
+  if(t.id==='bwyjb'){const a=S.auta[ui.auto];return okno(`<h2>Wyjazd bez zwolnienia</h2><p>Auto <b>${esc(a.id)}</b> nie ma stanu „gotowe do załadunku” (${zw(a)}). Wyjazd zostanie zapisany jako wyjątek.</p><label class="f"><span>Komentarz (obowiązkowy)</span><textarea id="mk" rows="3"></textarea></label>`,()=>{const k=$('mk').value.trim();if(!k)return 'Wpisz komentarz.';wyjazd(S.teraz,a.id,USR[ui.rola],k)})}
+  if(d.pa){const p=S.przyj[d.p];
+    if(d.pa==='przyjazd'){akcja(()=>przyjazd(S.teraz,p.id,USR[ui.rola]));ui.przyj=p.id;return render()}
+    if(d.pa==='zamknij'){akcja(()=>zamknijT(S.teraz,p.id,USR[ui.rola]));ui.przyj=p.id;return render()}
+    if(d.pa==='rewizja')return okno(`<h2>Skierowanie do rewizji</h2><p>Przesyłka <b>${esc(p.nr)}</b>.</p><label class="f"><span>Komentarz (obowiązkowy)</span><textarea id="mk" rows="3"></textarea></label>`,()=>{const k=$('mk').value.trim();if(!k)return 'Wpisz komentarz.';rewizja(S.teraz,p.id,USR[ui.rola],k);ui.przyj=p.id})}
+  if(d.ft){ui.formTyp=d.ft;ui.pre=null;return render()}
+  if(d.mv){const z1=$('ed_a').value,z2=t.parentElement.querySelector('select').value;if(!z2)return;akcja(()=>przenies(d.mv,z1,z2,USR[ui.rola]));ui.edyt=z1;return render()}
+  if(d.od){const z1=$('ed_a').value;akcja(()=>odlacz(z1,d.od,USR[ui.rola]));ui.edyt=z1;return render()}
+  if(t.id==='ed_zd'){const id=$('ed_a').value,nd=fromPL($('ed_d').value);if(!nd)return okno('<h2>Nieprawidłowa data</h2><p>Wpisz datę w formacie dd.mm.rrrr.</p>',()=>false);
+    akcja(()=>{const a=S.auta[id];if(nd===a.data)return false;log('auto',a.id,'załadunek '+a.data,'załadunek '+nd,'Użytkownik: '+USR[ui.rola],true);a.data=nd;a.zmiana=S.teraz;a.nowe=true});ui.edyt=id;return render()}
+  if(t.id==='ed_dop'){const id=$('ed_a').value,sp=$('ed_dz')?.value;if(!sp)return;akcja(()=>przypisz(id,[sp],USR[ui.rola]));ui.edyt=id;return render()}
+  if(t.id==='u_zap'){const v=parseInt($('u_prog').value,10);if(!(v>=15&&v<=480))return okno('<h2>Nieprawidłowy próg</h2><p>Podaj liczbę minut od 15 do 480.</p>',()=>false);akcja(()=>{log('ust','W19','próg '+S.ust.prog+' min','próg '+v+' min','Użytkownik: '+USR[ui.rola],true);S.ust.prog=v});return render()}
+  if(t.id==='u_dod'){const l=$('u_log').value.trim(),st=$('u_st').value;if(!l)return;akcja(()=>{if(S.ust.konta.some(k=>k[0]===l))return false;S.ust.konta.push([l,st]);log('ust',l,'–','konto: '+st,'Użytkownik: '+USR[ui.rola],true)});return render()}
+  if(t.id==='u_wzz'){const nw={};for(const i of document.querySelectorAll('.u_wz'))nw[i.dataset.k]=i.value.trim();akcja(()=>{S.ust.wz=nw;log('ust','wzorce','–','zmiana wzorców rozpoznawania','Użytkownik: '+USR[ui.rola],true)});return render()}
+  if(t.id==='u_wzd'){akcja(()=>{S.ust.wz=USTAW().wz});return render()}
+  if(t.id==='ep_zap'){const id=$('ep_p').value,nd=fromPL($('ep_d').value),f=$('ep_f').value.trim();if(!nd||!f)return okno('<h2>Uzupełnij dane</h2><p>Podaj datę w formacie dd.mm.rrrr i numer faktury.</p>',()=>false);
+    akcja(()=>{const p=S.przyj[id];let n=0;if(nd!==p.data){log('przyj',id,'przyjazd '+p.data,'przyjazd '+nd,'Użytkownik: '+USR[ui.rola],true);p.data=nd;n++}if(f!==p.fak){log('przyj',id,'faktura '+p.fak,'faktura '+f,'Użytkownik: '+USR[ui.rola],true);p.fak=f;n++}if(!n)return false;p.zmiana=S.teraz;p.nowe=true});ui.edytP=id;return render()}
+  if(t.id==='ep_us'){const p=S.przyj[$('ep_p').value];return okno(`<h2>Usunięcie przyjęcia</h2><p>Usunąć przyjęcie <b>${esc(p.nr)}</b>?</p>`,()=>{log('przyj',p.id,p.stan,'anulowane','Użytkownik: '+USR[ui.rola],true);p.stan='anulowane';p.zmiana=S.teraz;ui.edytP=null})}
+  if(t.id==='wyl'){ui.rola=null;try{localStorage.removeItem('pulpit-rola')}catch(e){}return render()}
+  if(t.id==='dund'){if(!cofnij.length)return;S=JSON.parse(cofnij.pop());return render()}
+  if(t.id==='dt_scen'||t.id==='dt_sym'){const sym=t.id==='dt_sym';$('dsym').hidden=!sym;$('dscen').hidden=sym;$('dt_sym').classList.toggle('on',sym);$('dt_scen').classList.toggle('on',!sym);return}
+  if(t.id==='s_zl'){let sp='';akcja(()=>{const nr=Math.max(...Object.keys(S.zgl).map(x=>+(x.match(/^SP\/26\/(\d+)$/)||[0,0])[1]))+1;sp='SP/26/'+nr;const pr=$('s_p').value;
+      const f=$('s_f').value.trim()||(pr==='3171'?'26/UA/0'+(nr-750):'45005'+String(nr).slice(-2));zlecenie(S.teraz,sp,pr,f,pr==='3171'?'UA':'K1')});
+    $('s_f').value='';$('s_info').textContent='Odczytano zlecenie '+sp+'. Zgłoszenie czeka na liście „Zgłoszenia bez auta” (Auto i przyjęcie).';return render()}
+  if(t.id==='s_zeg'){akcja(()=>{S.teraz=dodajMin(S.teraz,29)});$('s_info').textContent='Zegar przesunięto o 30 minut.';return render()}
+  if(t.id==='s_kom'){const cel=$('s_c').value,r=$('s_r').value,nc=$('s_nc').checked;
+    if(!cel){$('s_info').textContent='Brak zgłoszeń czekających na komunikat. Dodaj najpierw zlecenie odprawy.';return}
+    if(r==='upo'&&cel.startsWith('P:')){$('s_info').textContent='UPO dotyczy zgłoszenia – wybierz zgłoszenie, a nie przyjęcie.';return}
+    let opis='';akcja(()=>{const z=cel.startsWith('Z:')?S.zgl[cel.slice(2)]:null,p=cel.startsWith('P:')?S.przyj[cel.slice(2)]:null;const proc=z?z.proc:'7100',fak=z?z.fak:p.fak;
+      const mrn=(z&&z.mrn)||('26PL322010'+(proc==='3171'?'E':'I')+'000'+String(1000+S.kom.length*37+S.hist.length).slice(-4));
+      if(z&&!z.lrn)z.lrn='LRN-'+z.sp.slice(-4)+'-26';
+      let k={id:'K'+(S.kom.length+1),czas:S.teraz,nadawca:'Program agencji celnej',mrn,fak,przyp:null};
+      if(r==='upo')Object.assign(k,{nadawca:'PUESC',temat:'Urzędowe Potwierdzenie Odbioru dla komunikatu '+(proc==='3171'?'AES':'AIS'),rodzaj:'UPO',numer:'LRN '+z.lrn});
+      else if(r==='zwol')Object.assign(k,proc==='3171'?{temat:'Powiadomienie AES – Zwolnienie do procedury (CC529C)',rodzaj:'zwolnienie w wywozie (CC529C)',numer:'specyfikacja '+z.sp}
+        :proc==='4071'?{temat:'Powiadomienie o dokonanej odprawie importowej (nr MRN: '+mrn+')',rodzaj:'zwolnienie 4071',numer:'specyfikacja '+z.sp}
+        :{temat:'Powiadomienie importowe (nr MRN: '+mrn+')',rodzaj:'zwolnienie 7100',numer:'faktura '+fak});
+      else Object.assign(k,proc==='3171'?{nadawca:'PUESC',temat:'CC560C Kontrola towaru – MRN '+mrn,rodzaj:'kontrola w wywozie (CC560C)',numer:'MRN '+mrn}
+        :{temat:'Informacja o kontroli, wymaganych dokumentach lub dokonanych korektach',rodzaj:'kontrola (ZC460)',numer:proc==='7100'?'faktura '+fak:'specyfikacja '+z.sp});
+      const rz=rozpoznaj(k);if(!rz)Object.assign(k,{rodzaj:'nierozpoznany',numer:'–',dop:'temat nie pasuje do żadnego wzorca',podp:null});
+      else if(nc)Object.assign(k,{numer:'nieczytelny',dop:'brak dopasowania',podp:null});
+      S.kom.push(k);if(rz&&!nc)przypKom(S.teraz,k.id,cel,null);opis=!rz?'Pulpit nie rozpoznał rodzaju komunikatu (wzorce w ustawieniach administratora) – trafił na listę nieprzypisanych.':nc?'Komunikat trafił na listę nieprzypisanych (dział operacyjny).':'Komunikat przypisano automatycznie do '+(z?z.sp:'przyjęcia '+p.nr)+'.'});
+    $('s_nc').checked=false;$('s_info').textContent=opis;return render()}
+  if(t.id==='ed_us'){const a=S.auta[$('ed_a').value];return okno(`<h2>Usunięcie auta</h2><p>Usunąć auto <b>${esc(a.id)}</b>? Przypisane zgłoszenia wrócą na listę „Zgłoszenia bez auta”.</p>`,()=>{for(const s of [...a.zgl])odlacz(a.id,s,USR[ui.rola]);log('auto',a.id,a.stan,'anulowane','Użytkownik: '+USR[ui.rola],true);a.konc='anulowane';a.stan='anulowane';ui.edyt=null})}
+  if(d.kp){const k=S.kom.find(x=>x.id===d.kp),cel=$('sel_'+k.id).value;const opis=cel.startsWith('P:')?'przyjęcia '+S.przyj[cel.slice(2)].nr:'zgłoszenia '+cel.slice(2);
+    return okno(`<h2>Ręczne przypisanie komunikatu</h2><p>${esc(k.temat)}<br><span class="mut">Odczytany numer: ${esc(k.numer)}</span></p><p>Przypisać komunikat do ${esc(opis)}? Stan zostanie przeliczony tak samo jak przy przypisaniu automatycznym.</p>`,()=>{przypKom(S.teraz,k.id,cel,USR[ui.rola])})}
+  if(d.odrz){akcja(()=>{const k=S.kom.find(x=>x.id===d.odrz);k.odrz=true;log('kom',k.id,'nieprzypisana','odrzucona','Użytkownik: '+USR[ui.rola]+' – '+k.nadawca,true)});return render()}
+  if(t.id==='brz'){const z=S.zgl[ui.zgl];
+    return okno(`<h2>Ręczna zmiana stanu ${esc(z.sp)}</h2><label class="f"><span>Nowy stan</span><select id="ms">${(DOZW[z.stan]||[]).map(s=>`<option>${s}</option>`).join('')}</select></label>
+    <label class="f"><span>Powód (przy „unieważnione”)</span><select id="mp"><option>unieważnienie zgłoszenia</option><option>odrzucenie zgłoszenia</option></select></label>
+    <label class="f"><span>Komentarz (obowiązkowy)</span><textarea id="mk" rows="3"></textarea></label>
+    <div class="f3"><label class="f"><span>MRN (przy „zwolnione”)</span><input id="mm" value="${esc(z.mrn)}"></label><label class="f"><span>Data decyzji organu</span><input id="md" inputmode="numeric" placeholder="dd.mm.rrrr"></label></div>`,
+    ()=>{const na=$('ms').value,k=($('ms').value==='unieważnione'?$('mp').value+': ':'')+$('mk').value.trim(),m=$('mm').value.trim(),dd=$('md').value.trim();if(!$('mk').value.trim())return 'Komentarz jest obowiązkowy.';if(na==='zwolnione'&&(!m||!fromPL(dd)))return 'Przy stanie „zwolnione” podaj numer MRN i datę decyzji organu.';reczna(S.teraz,z.sp,na,k,m,dd,USR[ui.rola])})}
+  if(t.id==='dnext'){const k=KROKI[S.krok];if(!k)return;akcja(()=>{for(const o of [...Object.values(S.auta),...Object.values(S.przyj)])o.nowe=false;ui.pomin=k.f()===false;S.krok++});ui.rola=k.r;ui.ekran=k.e;ui.data=D;ui.fs=false;return render()}
+  if(t.id==='dprev'){doKroku(S.krok-1);cofnij=[];ui.pomin=false;const k=KROKI[S.krok-1];if(k){ui.rola=k.r;ui.ekran=k.e}ui.data=D;return render()}
+  if(t.id==='dres')return okno('<h2>Reset prototypu</h2><p>Przywrócić stan początkowy? Wszystkie zmiany zostaną usunięte.</p>',()=>{doKroku(0);ui.data=D;ui.pomin=false});
+  if(t.id==='dw21'){akcja(()=>S.kom.push({id:'K'+(S.kom.length+1),czas:S.teraz,nadawca:'odprawy@agencja-celna-pl.net',temat:'Powiadomienie o dokonanej odprawie importowej (pilne)',podej:true,przyp:null}));if(ui.rola==='operacyjny')ui.ekran='nieprzypisane';return render()}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('tr.kl'))e.target.click();if(e.key==='Escape'){zamk();if(ui.fs){ui.fs=false;render()}}});
+$('rola').addEventListener('change',e=>ustawRole(e.target.value));
+$('dw19').addEventListener('change',e=>{ui.w19=e.target.checked;render()});
+document.addEventListener('submit',e=>{e.preventDefault();
+  if(e.target.id==='fauto'){const id=$('fa_id').value.trim(),dd=fromPL($('fa_d').value),kl=$('fa_k').value,z=[...document.querySelectorAll('.fa_z:checked')].map(x=>x.value);
+    if(!id||!dd){$('fa_err').textContent='Podaj oznaczenie i datę załadunku w formacie dd.mm.rrrr.';return}
+    if(S.auta[id]&&!KONC.includes(S.auta[id].stan)){$('fa_err').textContent='Auto '+id+' już istnieje – zgłoszenia dopisz w edycji auta.';return}
+    akcja(()=>zalozAuto(S.teraz,id,dd,kl,z,USR[ui.rola]));ui.edyt=id;ui.pre=null;render()}
+  if(e.target.id==='fprz'){const nr=$('fp_nr').value.trim(),f=$('fp_f').value.trim();if(!nr||!f){$('fp_err').textContent='Uzupełnij numer i fakturę.';return}
+    const id='P'+(Object.keys(S.przyj).length+1),typ=$('fp_t').value;const dd=fromPL($('fp_d').value);if(!dd){$('fp_err').textContent='Podaj datę w formacie dd.mm.rrrr.';return}
+    akcja(()=>{S.przyj[id]={id,typ,nr,proc:typ==='tranzyt-mcs'?'DSK':'7100',fak:f,kl:'MCS',data:dd,stan:'oczekiwane',zmiana:S.teraz,zgl:null,nowe:true};
+    log('przyj',id,'–','oczekiwane','Użytkownik: '+USR[ui.rola],true)});ui.data=S.przyj[id].data;ui.przyj=id;idz('przyjecia')}});
+document.addEventListener('input',e=>{if(e.target.id==='fz'){ui.fz=e.target.value;const pos=e.target.selectionStart;render();const f=$('fz');f.focus();f.setSelectionRange(pos,pos)}});
+document.addEventListener('change',e=>{if(e.target.id==='ed_a'){ui.edyt=e.target.value;render()}if(e.target.id==='ep_p'){ui.edytP=e.target.value;render()}});
+
+// wyszukiwarka W18
+const q=$('q'),wyn=$('wyn');
+function szukaj(s){s=s.trim().toLowerCase();if(s.length<2)return [];const r=[];
+  for(const z of Object.values(S.zgl))if([z.sp,z.fak,z.mrn,z.lrn].some(x=>x&&x.toLowerCase().includes(s)))r.push({t:'Zgłoszenie '+z.sp,d:'faktura '+z.fak+(z.mrn?' · MRN '+z.mrn:'')+' · '+z.stan,go:()=>{ui.zgl=z.sp;ui.powrot=ui.ekran;idz('szczegoly')}});
+  for(const a of Object.values(S.auta))if(a.id.toLowerCase().includes(s)&&ZAK[ui.rola].includes('wyjazdy'))r.push({t:'Auto '+a.id,d:dzien(a.data)+' · '+a.stan,go:()=>{ui.auto=a.id;ui.data=a.data;idz('wyjazdy')}});
+  for(const p of Object.values(S.przyj))if([p.nr,p.fak].some(x=>x.toLowerCase().includes(s))&&ZAK[ui.rola].includes('przyjecia'))r.push({t:'Przyjęcie '+p.nr,d:TYP[p.typ]+' · '+p.stan,go:()=>{ui.przyj=p.id;ui.data=p.data;idz('przyjecia')}});
+  return r.slice(0,8)}
+let wynR=[];
+q.addEventListener('input',()=>{wynR=szukaj(q.value);wyn.hidden=!q.value.trim();wyn.innerHTML=wynR.map((r,i)=>`<button data-w="${i}"><b>${esc(r.t)}</b><br><span class="sm mut">${esc(r.d)}</span></button>`).join('')||'<div class="pusto">Brak wyników</div>'});
+q.addEventListener('keydown',e=>{if(e.key==='Enter'&&wynR[0]){wynR[0].go();q.value='';wyn.hidden=true}});
+wyn.addEventListener('click',e=>{const b=e.target.closest('[data-w]');if(!b)return;e.stopPropagation();wynR[+b.dataset.w].go();q.value='';wyn.hidden=true});
+document.addEventListener('click',e=>{if(!e.target.closest('#szuk'))wyn.hidden=true},true);
+
+// ---------- start: gotowe widoki do zrzutów (#rys-4-7 itd.) ----------
+const PRE={'rys-4-7':{r:'koordynator',k:2,e:'wyjazdy',f:()=>{ui.auto='K1-1'}},
+ 'rys-4-8':{r:'agencja',k:4,e:'szczegoly',f:()=>{ui.zgl='SP/26/1204'}},
+ 'rys-z6-2':{r:'operacyjny',k:0,e:'formularz',f:()=>{ui.pre={id:'K1-1',d:D,k:'K1',z:['SP/26/1201','SP/26/1202','SP/26/1203','SP/26/1204']};ui.edyt='K1-3'}},
+ 'rys-z6-3':{r:'operacyjny',k:7,e:'nieprzypisane',f:()=>{}},
+ 'rys-z6-4':{r:'agencja',k:6,e:'przyjecia',f:()=>{ui.przyj='P3'}}};
+function start(){const h=location.hash.slice(1),qs=new URLSearchParams(location.search);
+  const p=PRE[h];
+  if(p){doKroku(p.k);ui.rola=p.r;ui.ekran=p.e;ui.data=D;p.f();document.body.classList.add('czysto');for(const o of Object.values(S.auta))if(p.k!==2)o.nowe=false}
+  else{let zap=null;if(!qs.get('krok'))try{zap=JSON.parse(localStorage.getItem('pulpit-stan'))}catch(e){}
+    if(zap&&zap.S&&zap.S.zgl){S=zap.S;S.ust=S.ust||USTAW();Object.assign(ui,zap.ui);render();return}
+    doKroku(+qs.get('krok')||0);let r=qs.get('rola');if(!r)try{r=localStorage.getItem('pulpit-rola')}catch(e){}
+    if(r&&ZAK[r]){ui.rola=r;ui.ekran=ZAK[r].includes(qs.get('ekran'))?qs.get('ekran'):ZAK[r][0]}
+    if(qs.get('czysto'))document.body.classList.add('czysto');if(qs.get('w19'))ui.w19=true;
+    if(S.krok){ui.auto=ui.auto||null}}
+  render()}
+const dm=$('demo');if(innerWidth<900)dm.open=false;document.body.classList.toggle('dopen',dm.open);dm.addEventListener('toggle',()=>document.body.classList.toggle('dopen',dm.open));
+window.addEventListener('hashchange',start);
+start();
+}
+</script>
+</body>
+</html>
